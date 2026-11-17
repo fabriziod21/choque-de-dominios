@@ -1,0 +1,142 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+/* la CJK viene partida por unicode-range: solo se descargan los trozos con los kanji que usa la página */
+@import "@fontsource/shippori-mincho-b1/500.css";
+@import "@fontsource/shippori-mincho-b1/800.css";
+@import "lenis/dist/lenis.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+  Tipografía: serif editorial para titulares y cifras, mincho para los kanji,
+  mono para etiquetas y datos (ficha técnica), Geist para leer.
+*/
+@theme inline {
+  --font-heading: 'Instrument Serif', 'Times New Roman', serif;
+  --font-display: 'Instrument Serif', 'Times New Roman', serif;
+  --font-sans: 'Geist Variable', Geist, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'Cascadia Mono', monospace;
+  --font-kanji: 'Shippori Mincho B1', 'Yu Mincho', 'YuMincho', 'Hiragino Mincho ProN', 'Noto Serif JP', serif;
+  --color-sukuna: var(--sukuna);
+  --color-gojo: var(--gojo);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Una sola noche: negro azulado, rojo de Sukuna a la izquierda, azul de Gojo a la derecha. */
+:root {
+  --sukuna: oklch(0.66 0.22 24);
+  --gojo: oklch(0.75 0.14 243);
+  --background: oklch(0.12 0.012 268);
+  --foreground: oklch(0.96 0.006 265);
+  --card: oklch(0.17 0.014 268 / 0.7);
+  --card-foreground: oklch(0.96 0.006 265);
+  --popover: oklch(0.17 0.014 268);
+  --popover-foreground: oklch(0.96 0.006 265);
+  --primary: oklch(0.96 0.006 265);
+  --primary-foreground: oklch(0.14 0.012 268);
+  --secondary: oklch(0.22 0.014 268);
+  --secondary-foreground: oklch(0.96 0.006 265);
+  --muted: oklch(0.24 0.016 268);
+  --muted-foreground: oklch(0.72 0.02 265);
+  --accent: oklch(0.26 0.02 268);
+  --accent-foreground: oklch(0.96 0.006 265);
+  --destructive: oklch(0.66 0.22 24);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.75 0.14 243 / 60%);
+  --radius: 0.6rem;
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    background: #040509;
+  }
+  /* sin Lenis (movimiento reducido) los anclajes saltan directo */
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  ::selection {
+    background: oklch(0.75 0.14 243 / 35%);
+  }
+}
+
+@utility text-dominio {
+  background: linear-gradient(95deg, var(--sukuna) 0%, oklch(0.93 0.02 300) 50%, var(--gojo) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@utility kanji-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: var(--font-kanji);
+}
+
+/* etiqueta de ficha técnica: mono, pequeña, espaciada */
+@utility etiqueta {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+/* grano de película sobre toda la página: ruido blanco en mosaico que salta de posición */
+.pelicula {
+  position: fixed;
+  inset: -50%;
+  z-index: 60;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.055;
+  animation: grano 0.8s steps(5) infinite;
+}
+@keyframes grano {
+  0% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-4%, -6%, 0); }
+  40% { transform: translate3d(5%, 2%, 0); }
+  60% { transform: translate3d(-2%, 7%, 0); }
+  80% { transform: translate3d(6%, -3%, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pelicula { animation: none; }
+}
