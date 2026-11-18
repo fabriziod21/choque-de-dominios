@@ -94,8 +94,10 @@ export const VACIO = {
 }
 
 /**
- * La toma principal del vacío (Camara_Duelo del .blend): detrás de Gojo, que vuela hacia Sukuna; Sukuna mira a la
- * cámara de espaldas al agujero. No es un botón: se llega con el scroll.
+ * La toma principal del vacío: la línea de Camara_Duelo del .blend (cámara → pecho de Sukuna → centro del agujero),
+ * pero más cerca (22 m de Sukuna en vez de 28): Sukuna queda centrado dentro del círculo negro, de frente y de espaldas
+ * al agujero, y Gojo (reubicado, ver POSE_GOJO) arriba a la izquierda sobre el anillo blanco del remolino.
+ * No es un botón: se llega con el scroll.
  */
 export const VISTA_VACIO: Vista = {
   id: 'vacio',
@@ -104,8 +106,71 @@ export const VISTA_VACIO: Vista = {
   objetivo: vb(0, 8.48, 1.39),
   azimut: -90,
   elevacion: -16.26,
-  distancia: 28.5,
+  distancia: 22.5,
 }
+
+/* La base del duelo (la del .blend): MIRA de Sukuna al agujero, DER a la derecha de la toma, ARR hacia arriba. */
+const resta = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const unitario = (a: V3): V3 => {
+  const l = Math.hypot(a[0], a[1], a[2])
+  return [a[0] / l, a[1] / l, a[2] / l]
+}
+const combinar = (base: V3, ...pares: [V3, number][]): V3 =>
+  pares.reduce<V3>((p, [v, k]) => [p[0] + v[0] * k, p[1] + v[1] * k, p[2] + v[2] * k], base)
+/** El pecho de Sukuna en el vacío: el centro de la toma y del duelo. */
+export const PECHO_SUKUNA: V3 = vb(0, 8, 1.25)
+const MIRA = unitario(resta(VACIO.agujero, PECHO_SUKUNA))
+const DER = unitario([-MIRA[2], 0, MIRA[0]]) // MIRA × (0, 1, 0)
+const ARR: V3 = [DER[1] * MIRA[2] - DER[2] * MIRA[1], DER[2] * MIRA[0] - DER[0] * MIRA[2], DER[0] * MIRA[1] - DER[1] * MIRA[0]]
+/** Un punto del duelo: `d` metros desde el pecho de Sukuna hacia el agujero (negativo = hacia la cámara), x a la derecha, y arriba. */
+export const puntoDuelo = (d: number, x: number, y: number): V3 => combinar(PECHO_SUKUNA, [MIRA, d], [DER, x], [ARR, y])
+
+/**
+ * Gojo reubicado en la toma (se mueve y gira como un bloque en el shader del splat; el entrenamiento no cambia):
+ * 9 m delante de Sukuna, arriba a la izquierda, sobre el anillo blanco del remolino (en el .blend estaba casi en la
+ * línea de la cámara, de espaldas y contra el negro, donde no se leía). Se lanza en picada hacia Sukuna: hacia la
+ * derecha, abajo y al fondo, así se lo ve casi de perfil (~70°). A ~13 m de la cámara: más cerca los modelos se ven mal.
+ */
+export const POSE_GOJO = {
+  centro: puntoDuelo(-9, -2.6, 1.15),
+  rumbo: unitario(combinar([0, 0, 0], [DER, 0.75], [MIRA, 0.5], [ARR, -0.3])),
+  /** Giro extra sobre su propio eje (rad), por si el giro más corto lo deja de espaldas. */
+  giro: 0,
+}
+
+/**
+ * Los personajes del vacío (para sus efectos en el splat y en three.js), medidos en armar_vacio.py:
+ *   - Gojo: centro de su caja (es CENTRO_BARRERA), hacia dónde vuela (al pecho de Sukuna) y su largo;
+ *   - Sukuna: sus pies, su alto (agachado, piernas abiertas, puños) y media caja.
+ */
+export const PERSONAJES_VACIO = {
+  gojo: CENTRO_BARRERA,
+  rumboGojo: [0.1499, 0.1512, -0.9771] as V3,
+  largoGojo: 1.75,
+  sukuna: vb(0, 8, 0),
+  altoSukuna: 1.65,
+  mediaCajaSukuna: [0.95, 0.95, 0.75] as V3,
+}
+
+/**
+ * La cámara del héroe de armar_vacio.py (no es la de la web): todas las manchas de tinta miran hacia ella, a 18–75 m,
+ * entre 6° y 40° del eje que va de ella al agujero. Sirve para encontrar la tinta en el splat.
+ */
+export const CAMARA_TINTA: V3 = vb(5.5, -16, 2.6)
+
+/**
+ * La caída al agujero con el scroll: puntos del duelo (puntoDuelo: d desde el pecho de Sukuna hacia el agujero, x a la
+ * derecha, y arriba). Pasa por la derecha, lejos de Gojo (arriba a la izquierda, 9 m antes de Sukuna) y de Sukuna (los
+ * modelos no aguantan primeros planos), vuelve al eje, entra al remolino y termina en el centro del agujero (56.25 m).
+ */
+export const CAIDA: [number, number, number][] = [
+  [-14, 3.6, -2.0],
+  [-6, 5.4, -2.2],
+  [1.5, 5.2, -1.3],
+  [17, 2.0, 0],
+  [38, 0, 0],
+  [56.25, 0, 0],
+]
 
 export function vistaPorId(id: VistaId): Vista {
   return VISTAS.find((v) => v.id === id) ?? VISTAS[0]

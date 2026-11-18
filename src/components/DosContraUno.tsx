@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { VinetaGolpe } from '@/components/VinetasManga'
 import { useEnPantalla, useMovimientoReducido } from '@/hooks/usePreferencias'
 import type { EscenaDos } from '@/lib/dosContraUnoEscena'
 
 /*
   Interludio III: Sukuna entre Agito y Mahoraga contra Gojo (tres contra uno), la viñeta del manga en 3D en vivo.
   Con el scroll, la cámara (Gojo) baja desde lo alto; cada personaje se enciende con su contraluz y,
-  al llegar al encuadre de la viñeta, caen los cortes. Los modelos van sin reducir (~126 MB),
-  así que se empiezan a descargar con varias pantallas de anticipación.
+  al llegar al encuadre de la viñeta, la escena se entinta y cae la viñeta original («Somos 3 contra 1»); cuando se
+  levanta, caen los cortes. La escena es un splat (~24 MB, antes eran los GLB de Tripo, ~126 MB); igual se empieza
+  a descargar con varias pantallas de anticipación.
 */
+
+/** La viñeta del manga, en el progreso de la sección (la cámara se queda en el encuadre mientras está). */
+const MANGA = { tinta: [0.655, 0.685, 0.79, 0.825], entra: [0.685, 0.715], sale: [0.775, 0.8] } as const
 
 const limitar = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const suave = (a: number, b: number, x: number) => {
@@ -22,9 +27,9 @@ function linea(p: number) {
     sukuna: suave(0.12, 0.22, p),
     agito: suave(0.3, 0.4, p),
     mahoraga: suave(0.47, 0.57, p),
-    // 0..2/3 hasta el encuadre de la viñeta (p 0.64), después se acerca
-    camara: suave(0.0, 0.64, p) * (2 / 3) + suave(0.64, 0.98, p) * (1 / 3),
-    cortes: p > 0.7 && p < 0.97,
+    // 0..2/3 hasta el encuadre de la viñeta (p 0.64), se queda mientras está la viñeta del manga y después se acerca
+    camara: suave(0.0, 0.64, p) * (2 / 3) + suave(MANGA.sale[1], 0.98, p) * (1 / 3),
+    cortes: p > MANGA.sale[1] && p < 0.97,
   }
 }
 
@@ -49,6 +54,9 @@ export function DosContraUno() {
 
   const visible = useEnPantalla(raiz)
   const quieto = useMovimientoReducido()
+  // el progreso suavizado, para la viñeta del manga
+  const pActual = useRef(0)
+  const leerP = useCallback(() => pActual.current, [])
   const [escena, setEscena] = useState<EscenaDos | null>(null)
   const [progreso, setProgreso] = useState(0)
   const [fallo, setFallo] = useState(false)
@@ -107,7 +115,7 @@ export function DosContraUno() {
       mostrar(tSukuna.current, tramo(p, 0.17, 0.23, 0.3, 0.34), 20 * (1 - suave(0.17, 0.23, p)))
       mostrar(tAgito.current, tramo(p, 0.35, 0.41, 0.47, 0.51), 20 * (1 - suave(0.35, 0.41, p)))
       mostrar(tMahoraga.current, tramo(p, 0.52, 0.58, 0.64, 0.68), 20 * (1 - suave(0.52, 0.58, p)))
-      mostrar(frase.current, tramo(p, 0.7, 0.76, 0.9, 0.95), 16 * (1 - suave(0.7, 0.76, p)))
+      mostrar(frase.current, tramo(p, 0.81, 0.86, 0.92, 0.95), 16 * (1 - suave(0.81, 0.86, p)))
       mostrar(degradado.current, 1 - suave(0.66, 0.72, p) * 0.6)
       mostrar(negro.current, suave(0.95, 1, p))
     }
@@ -130,6 +138,7 @@ export function DosContraUno() {
       const dt = Math.min(0.05, (ahora - antes) / 1000)
       antes = ahora
       pS += (medir() - pS) * (1 - Math.exp(-dt * 6))
+      pActual.current = pS
       puntero.x += (objetivo.x - puntero.x) * (1 - Math.exp(-dt * 3))
       puntero.y += (objetivo.y - puntero.y) * (1 - Math.exp(-dt * 3))
       escena.actualizar({ ...linea(pS), t: ahora / 1000, puntero })
@@ -194,6 +203,20 @@ export function DosContraUno() {
             Son tres contra uno.
           </p>
         </div>
+
+        {/* la viñeta original cae sobre la escena */}
+        {!quieto && (
+          <VinetaGolpe
+            src="/manga/tres-contra-uno.webp"
+            ancho={1080}
+            alto={548}
+            alt="Viñeta del manga: Sukuna entre Agito y Mahoraga, «Somos 3 contra 1»"
+            leerP={leerP}
+            activo={visible && !!escena}
+            lienzo={lienzo}
+            {...MANGA}
+          />
+        )}
 
         <div ref={negro} aria-hidden className="pointer-events-none absolute inset-0 bg-background" style={{ opacity: 0, visibility: 'hidden' }} />
       </div>

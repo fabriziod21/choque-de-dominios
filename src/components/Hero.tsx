@@ -1,8 +1,9 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Pause, Play, RotateCw } from 'lucide-react'
 import { Apertura } from '@/components/Apertura'
 import { Mascara } from '@/components/Revelar'
+import { VinetasManga } from '@/components/VinetasManga'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -27,10 +28,15 @@ const suave = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 const tramo = (p: number, a: number, b: number, c: number, d: number) => suave(a, b, p) * (1 - suave(c, d, p))
-/** Tramo del scroll de la portada en que el Vacío Infinito se expande (0 → 1); después se queda para recorrerlo. */
-const vacioDe = (p: number) => limitar((p - 0.06) / 0.6)
+/** La portada mide 420svh (la escena queda fija): se recorren 320svh. Los tramos van en svh recorridos (`s`). */
+const ALTO_SVH = 420
+const RECORRIDO = ALTO_SVH - 100
+/** Tramo en que el Vacío Infinito se expande (0 → 1); después se queda para recorrerlo. */
+const vacioDe = (s: number) => limitar((s - 13.8) / 138)
 /** Dónde queda el vacío completo (para el enlace "Infinito" del menú). */
-const P_VACIO = 0.74
+const S_VACIO = 170
+/** Al final, la caída al agujero (0 → 1): la cámara pasa junto a Gojo y Sukuna y entra al negro. */
+const caidaDe = (s: number) => limitar((s - 222) / 88)
 
 function mostrar(el: HTMLElement | null, opacidad: number, y = 0) {
   if (!el) return
@@ -53,7 +59,8 @@ export function Hero() {
   const [vista, setVista] = useState<VistaId>(vistaInicial)
   const [seleccion, setSeleccion] = useState<VistaId | ''>(vistaInicial)
   const [pedido, setPedido] = useState(0)
-  const [autoGiro, setAutoGiro] = useState(!quieto)
+  // la cámara se queda quieta en el plano (el encuadre de la viñeta del manga); el vaivén se activa con el botón
+  const [autoGiro, setAutoGiro] = useState(false)
   const [progreso, setProgreso] = useState(0)
   const [listo, setListo] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -61,8 +68,25 @@ export function Hero() {
   // la apertura 領域展開 (sin ella con movimiento reducido o ?quieto)
   const [abierto, setAbierto] = useState(quieto)
 
-  // el scroll de la portada: expande el Vacío Infinito sobre el santuario (lo lee el visor en cada cuadro)
+  // el scroll de la portada: expande el Vacío Infinito sobre el santuario y al final cae al agujero (lo lee el visor
+  // en cada cuadro)
   const vacio = useRef(0)
+  const caida = useRef(0)
+  // svh recorridos (para las viñetas del manga), la escena 3D que se entinta y la barra que se invierte sobre el papel
+  const sActual = useRef(0)
+  const leerS = useCallback(() => sActual.current, [])
+  const lienzo = useRef<HTMLDivElement>(null)
+  const cabecera = useRef<HTMLElement>(null)
+  // si la persona movió la cámara, al bajar hacia la viñeta del santuario vuelve sola al plano (para que calce)
+  const fueraDelPlano = useRef(vistaInicial() !== 'plano')
+  const volverAlPlano = useRef(() => {})
+  volverAlPlano.current = () => {
+    fueraDelPlano.current = false
+    setAutoGiro(false)
+    setVista('plano')
+    setSeleccion('plano')
+    setPedido((n) => n + 1)
+  }
   const capaPortada = useRef<HTMLDivElement>(null)
   const capaDominio = useRef<HTMLDivElement>(null)
   const capaVacio = useRef<HTMLDivElement>(null)
@@ -71,14 +95,22 @@ export function Hero() {
     const el = seccion.current
     if (!el || !enPantalla) return
     let raf = 0
+    let sAntes = 0
     const tick = () => {
       const r = el.getBoundingClientRect()
       const p = quieto ? 0 : limitar(-r.top / Math.max(1, r.height - window.innerHeight))
-      vacio.current = vacioDe(p)
-      mostrar(capaPortada.current, 1 - suave(0.02, 0.09, p))
-      mostrar(capaDominio.current, tramo(p, 0.27, 0.32, 0.4, 0.46))
-      mostrar(capaVacio.current, tramo(p, P_VACIO - 0.03, P_VACIO + 0.02, 0.93, 0.97), 18 * (1 - suave(P_VACIO - 0.03, P_VACIO + 0.02, p)))
-      mostrar(salida.current, suave(0.95, 1, p))
+      const s = p * RECORRIDO
+      // bajando hacia la viñeta (empieza a entintarse en s 22): el viaje de vuelta al plano dura ~2.6 s
+      if (sAntes < 8 && s >= 8 && fueraDelPlano.current) volverAlPlano.current()
+      sAntes = s
+      sActual.current = s
+      vacio.current = vacioDe(s)
+      caida.current = caidaDe(s)
+      mostrar(capaPortada.current, 1 - suave(4.6, 20.7, s))
+      mostrar(capaDominio.current, tramo(s, 62.1, 73.6, 92, 105.8))
+      mostrar(capaVacio.current, tramo(s, S_VACIO - 6.9, S_VACIO + 4.6, 200, 214), 18 * (1 - suave(S_VACIO - 6.9, S_VACIO + 4.6, s)))
+      // ya dentro del agujero: el negro se funde con el color de la página, como entran las secciones siguientes
+      mostrar(salida.current, suave(303, 315, s))
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -94,6 +126,7 @@ export function Hero() {
   function pedirVista(v: string) {
     // en un grupo "single" de Radix, tocar el ítem activo lo deselecciona: lo tratamos como "volver a esa vista"
     const id = (v || seleccion || 'plano') as VistaId
+    fueraDelPlano.current = id !== 'plano'
     setVista(id)
     setSeleccion(id)
     setPedido((n) => n + 1)
@@ -101,11 +134,13 @@ export function Hero() {
 
   return (
     // la portada mide varias pantallas: la escena queda fija y el scroll expande el Vacío Infinito sobre el santuario
-    <section ref={seccion} id="inicio" className={quieto ? 'relative h-svh min-h-[600px]' : 'relative h-[330svh]'}>
+    <section ref={seccion} id="inicio" className={quieto ? 'relative h-svh min-h-[600px]' : 'relative h-[420svh]'}>
       {/* destino del enlace "Infinito": el vacío ya completo */}
-      <div id="infinito" aria-hidden className="pointer-events-none absolute inset-x-0 h-px" style={{ top: `calc(${P_VACIO} * (330svh - 100svh))` }} />
+      <div id="infinito" aria-hidden className="pointer-events-none absolute inset-x-0 h-px" style={{ top: `${S_VACIO}svh` }} />
       <div className="sticky top-0 h-svh min-h-[600px] w-full overflow-hidden bg-background">
-      {/* el splat del relicario; el cielo, los cortes y el vacío se dibujan dentro de la misma escena 3D */}
+      {/* el splat del relicario; el cielo, los cortes y el vacío se dibujan dentro de la misma escena 3D
+          (todo junto se entinta cuando entra una viñeta del manga) */}
+      <div ref={lienzo} className="absolute inset-0">
       <Suspense fallback={null}>
         <SplatViewer
           className="absolute inset-0"
@@ -116,10 +151,12 @@ export function Hero() {
           quieto={quieto}
           abierto={abierto}
           leerVacio={() => vacio.current}
+          leerCaida={() => caida.current}
           onProgreso={setProgreso}
           onListo={() => setListo(true)}
           onError={setError}
           onInteraccion={() => {
+            fueraDelPlano.current = true
             setTocado(true)
             setAutoGiro(false)
             setSeleccion('')
@@ -132,6 +169,7 @@ export function Hero() {
         <div className="absolute -left-1/4 top-1/4 size-[70vmax] rounded-full bg-[radial-gradient(closest-side,oklch(0.6_0.22_24/0.16),transparent)]" />
         <div className="absolute -right-1/4 top-1/5 size-[70vmax] rounded-full bg-[radial-gradient(closest-side,oklch(0.7_0.14_243/0.14),transparent)]" />
       </div>
+      </div>
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-background via-background/60 to-transparent" />
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-background/80 to-transparent" />
 
@@ -142,8 +180,11 @@ export function Hero() {
         領域展開
       </p>
 
+      {/* las viñetas del manga: 伏魔御廚子 antes de la barrera, 無量空処 ya dentro del vacío */}
+      {!quieto && <VinetasManga leerS={leerS} activo={enPantalla} lienzo={lienzo} cabecera={cabecera} />}
+
       {/* barra superior */}
-      <header className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-4 px-5 pt-[max(1rem,env(safe-area-inset-top))] sm:px-8">
+      <header ref={cabecera} className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-4 px-5 pt-[max(1rem,env(safe-area-inset-top))] sm:px-8">
         <a href="#inicio" className="pointer-events-auto flex items-baseline gap-3 rounded-md">
           <span className="font-kanji text-lg font-extrabold">領域</span>
           <span className="font-display text-xl italic">Choque de dominios</span>
