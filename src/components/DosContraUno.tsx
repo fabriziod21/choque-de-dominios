@@ -30,8 +30,13 @@ function linea(p: number) {
     // 0..2/3 hasta el encuadre de la viñeta (p 0.64), se queda mientras está la viñeta del manga y después se acerca
     camara: suave(0.0, 0.64, p) * (2 / 3) + suave(MANGA.sale[1], 0.98, p) * (1 / 3),
     cortes: p > MANGA.sale[1] && p < 0.97,
+    // los resplandores se apagan mientras la escena está entintada (el filtro de tinta no los alcanza)
+    brillo: 1 - tramo(p, ...MANGA.tinta),
   }
 }
+
+/** Resplandor (como el bloom): degradado radial que se suma a la escena con mix-blend screen. */
+const BRILLO = 'pointer-events-none absolute top-0 left-0 size-[100px] rounded-full opacity-0 mix-blend-screen will-change-transform'
 
 function mostrar(el: HTMLElement | null, opacidad: number, y = 0) {
   if (!el) return
@@ -51,6 +56,9 @@ export function DosContraUno() {
   const velo = useRef<HTMLDivElement>(null)
   const negro = useRef<HTMLDivElement>(null)
   const degradado = useRef<HTMLDivElement>(null)
+  const bSukuna = useRef<HTMLDivElement>(null)
+  const bAgito = useRef<HTMLDivElement>(null)
+  const bMahoraga = useRef<HTMLDivElement>(null)
 
   const visible = useEnPantalla(raiz)
   const quieto = useMovimientoReducido()
@@ -81,7 +89,13 @@ export function DosContraUno() {
         empezado = true
         io.disconnect()
         import('@/lib/dosContraUnoEscena')
-          .then((m) => m.crearEscenaDos(canvas, (f) => montado.current && setProgreso(f)))
+          .then((m) =>
+            m.crearEscenaDos(canvas, (f) => montado.current && setProgreso(f), {
+              sukuna: bSukuna.current,
+              agito: bAgito.current,
+              mahoraga: bMahoraga.current,
+            }),
+          )
           .then((es) => (montado.current ? setEscena(es) : es.destruir()))
           .catch((err) => {
             console.error('Dos contra uno:', err)
@@ -160,6 +174,9 @@ export function DosContraUno() {
     <section ref={raiz} id="dos-contra-uno" aria-labelledby="dos-titulo" className={quieto ? 'relative h-svh' : 'relative h-[400svh]'}>
       <div className="sticky top-0 h-svh overflow-hidden bg-black">
         <canvas ref={lienzo} aria-hidden className="absolute inset-0 size-full" />
+        <div ref={bSukuna} aria-hidden className={BRILLO} style={{ background: 'radial-gradient(closest-side, rgb(255 46 24 / 0.5), rgb(255 22 10 / 0.22) 42%, transparent)' }} />
+        <div ref={bAgito} aria-hidden className={BRILLO} style={{ background: 'radial-gradient(closest-side, rgb(130 170 255 / 0.32), rgb(90 130 255 / 0.12) 45%, transparent)' }} />
+        <div ref={bMahoraga} aria-hidden className={BRILLO} style={{ background: 'radial-gradient(closest-side, rgb(255 214 160 / 0.5), rgb(255 180 110 / 0.18) 45%, transparent)' }} />
         {!escena && !fallo && (
           <p className="etiqueta absolute inset-0 grid place-items-center text-foreground/50" aria-live="polite">
             Invocando · {Math.round(progreso * 100)}%

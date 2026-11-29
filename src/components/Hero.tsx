@@ -18,7 +18,7 @@ const NAV = [
   { href: '#infinito', label: 'Infinito' },
   { href: '#purpura', label: 'Púrpura' },
   { href: '#dos-contra-uno', label: 'Sombras' },
-  { href: '#espiral', label: 'Espiral' },
+  { href: '#shinjuku', label: 'Shinjuku' },
   { href: '#comparar', label: 'Comparar' },
 ]
 

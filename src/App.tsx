@@ -1,17 +1,18 @@
 import { MotionConfig } from 'motion/react'
 import { Comparador } from '@/components/Comparador'
 import { DosContraUno } from '@/components/DosContraUno'
-import { Espiral } from '@/components/Espiral'
 import { Final } from '@/components/Final'
 import { Hero } from '@/components/Hero'
 import { Pie } from '@/components/Pie'
 import { Purpura } from '@/components/Purpura'
 import { RuedaMahoraga } from '@/components/RuedaMahoraga'
+import { Shinjuku } from '@/components/Shinjuku'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useMovimientoReducido } from '@/hooks/usePreferencias'
 import { useScrollSuave } from '@/hooks/useScrollSuave'
 
-// el manifiesto, las cifras y el proceso quedaron en _retirado/; la espiral y el comparador se quedan (le gustan).
+// el manifiesto, las cifras y el proceso quedaron en _retirado/; el comparador se queda (le gusta). La espiral se
+// convirtió en la escena de Shinjuku en ruinas (el splat de la ciudad de Blender alrededor del choque).
 // El Vacío Infinito ya no es una sección aparte: se expande dentro de la escena de la portada (vacioMundo.ts)
 export default function App() {
   const quieto = useMovimientoReducido()
@@ -24,7 +25,7 @@ export default function App() {
           <Hero />
           <Purpura />
           <DosContraUno />
-          <Espiral />
+          <Shinjuku />
           <Comparador />
           <Final />
         </main>

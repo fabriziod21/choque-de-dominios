@@ -25,7 +25,14 @@ export type EstadoDos = {
   camara: number // 0..1 recorrido
   cortes: boolean
   puntero: { x: number; y: number }
+  /** 0..1 los resplandores (se apagan mientras la escena está entintada por la viñeta) */
+  brillo?: number
 }
+
+/** Resplandores (el bloom de la versión con luces): un div por personaje, se ubican sobre la escena. */
+export type BrillosDos = Partial<Record<'sukuna' | 'agito' | 'mahoraga', HTMLElement | null>>
+/** Tamaño base (px) de los divs de los resplandores. */
+export const BRILLO_PX = 100
 
 export type EscenaDos = {
   actualizar: (e: EstadoDos) => void
@@ -67,7 +74,18 @@ const LUCES = /* glsl */ `
   }
 `
 
-export async function crearEscenaDos(canvas: HTMLCanvasElement, onProgreso?: (fraccion: number) => void): Promise<EscenaDos> {
+// dónde y de qué tamaño (m) es el resplandor de cada uno: el aura de Sukuna y el contraluz sobre la cabeza de los otros
+const BRILLOS = {
+  sukuna: { punto: new THREE.Vector3(0, 1.1, -0.9), tam: 2.8 },
+  agito: { punto: new THREE.Vector3(-1.5, 2.95, 0.05), tam: 2.6 },
+  mahoraga: { punto: new THREE.Vector3(1.45, 2.95, 0.1), tam: 3.0 },
+} as const
+
+export async function crearEscenaDos(
+  canvas: HTMLCanvasElement,
+  onProgreso?: (fraccion: number) => void,
+  brillos: BrillosDos = {},
+): Promise<EscenaDos> {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
   renderer.setClearColor(FONDO, 1)
 
@@ -116,6 +134,19 @@ export async function crearEscenaDos(canvas: HTMLCanvasElement, onProgreso?: (fr
           `float luz = mix(0.03, 1.0, ${inputs.aparece});`,
           `luz *= mix(1.0, mix(0.42, 1.0, kS), wS) * mix(1.0, mix(0.42, 1.0, kA), wA) * mix(1.0, mix(0.42, 1.0, kM), wM);`,
           `vec3 rgb = mix(c0, vec3(min(c0.r, max(c0.g, c0.b) * 1.04), c0.g, c0.b), wP * (1.0 - kS)) * luz;`,
+          // el cuarto como en la versión con luces: paredes azul noche y el piso que se apaga hacia los bordes
+          // (el render del dataset lo dejó gris claro y plano)
+          `float wC = max(wS, max(wA, wM));`,
+          `float alto = step(0.04, c.y);`,
+          `float lejos = smoothstep(1.5, 7.5, length(c.xz - vec2(0.0, -0.4)));`,
+          `vec3 tonoPiso = mix(vec3(0.80, 0.84, 0.95), vec3(0.40, 0.44, 0.56), lejos);`,
+          `rgb *= mix(vec3(1.0), mix(tonoPiso, vec3(0.30, 0.34, 0.48), alto), 1.0 - wC);`,
+          // los personajes con más contraste; Sukuna más claro cuando tiene su luz
+          `rgb = mix(rgb, pow(max(rgb, vec3(0.0)), vec3(1.2)) * 1.22, wC);`,
+          `rgb *= 1.0 + 0.3 * wS * kS;`,
+          // contraluces: la parte alta de Agito y de Mahoraga toma el color de su luz
+          `rgb *= mix(vec3(1.0), vec3(0.92, 1.0, 1.18), wA * kA * smoothstep(1.4, 3.2, c.y));`,
+          `rgb *= mix(vec3(1.0), vec3(1.25, 1.08, 0.9), wM * kM * smoothstep(1.4, 3.2, c.y));`,
           // al encenderse, cada contraluz destella con su color
           `float rojizo = clamp((c0.r - max(c0.g, c0.b)) * 6.0, 0.0, 1.0);`,
           `rgb += vec3(1.0, 0.1, 0.04) * 0.3 * max(wS, wP * rojizo * 0.6) * kS * (1.0 - kS) * 4.0;`,
@@ -146,9 +177,10 @@ export async function crearEscenaDos(canvas: HTMLCanvasElement, onProgreso?: (fr
   const ajustar = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (!w || !h) return
-    // tope según el equipo (calidad.ts): con gráficos integrados, menos píxeles
+    // tope según el equipo (calidad.ts). El splat aguanta 1080p completo con gráficos integrados (con 1 M de píxeles,
+    // lo que pedían los GLB con bloom, en 1920×1080 se dibujaba al 74 % y se veía borroso); solo los celulares bajan
     const nivel = nivelCalidad()
-    const dpr = Math.min(window.devicePixelRatio || 1, DPR_MAX[nivel], Math.sqrt((nivel === 'alta' ? 2.2e6 : 1.0e6) / (w * h)))
+    const dpr = Math.min(window.devicePixelRatio || 1, DPR_MAX[nivel], Math.sqrt((nivel === 'baja' ? 1.0e6 : 2.2e6) / (w * h)))
     renderer.setPixelRatio(dpr)
     renderer.setSize(w, h, false)
     camara.aspect = w / h
@@ -158,7 +190,7 @@ export async function crearEscenaDos(canvas: HTMLCanvasElement, onProgreso?: (fr
   }
   ajustar()
 
-  const pos = new THREE.Vector3(), mira = new THREE.Vector3()
+  const pos = new THREE.Vector3(), mira = new THREE.Vector3(), proy = new THREE.Vector3()
   const giroTemblor = new THREE.Quaternion(), ejeTemblor = new THREE.Euler()
   // el splat se recalcula solo cuando cambia alguna luz
   const antes = { aparece: -1, sukuna: -1, agito: -1, mahoraga: -1, destello: -1 }
@@ -191,6 +223,26 @@ export async function crearEscenaDos(canvas: HTMLCanvasElement, onProgreso?: (fr
       dMahoraga.value = ahora.mahoraga
       dDestello.value = ahora.destello
       malla.updateVersion()
+    }
+
+    // resplandores sobre la escena (proyectados con la cámara sin el temblor)
+    const ancho = canvas.clientWidth, altoPx = canvas.clientHeight
+    const fuerza = { sukuna: Math.min(1, late) * (1 + destello * 1.2), agito: e.agito, mahoraga: e.mahoraga }
+    for (const k of Object.keys(BRILLOS) as (keyof typeof BRILLOS)[]) {
+      const el = brillos[k]
+      if (!el) continue
+      const { punto, tam } = BRILLOS[k]
+      proy.copy(punto).project(camara)
+      const op = Math.min(1, fuerza[k] * (e.brillo ?? 1))
+      if (op < 0.01 || proy.z > 1) {
+        el.style.opacity = '0'
+        continue
+      }
+      const px = (tam * altoPx) / (2 * camara.position.distanceTo(punto) * Math.tan(rad(camara.fov / 2)))
+      const x = ((proy.x + 1) / 2) * ancho - BRILLO_PX / 2
+      const y = ((1 - proy.y) / 2) * altoPx - BRILLO_PX / 2
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${(px / BRILLO_PX).toFixed(3)})`
+      el.style.opacity = op.toFixed(3)
     }
 
     const guardado = camara.quaternion.clone()
